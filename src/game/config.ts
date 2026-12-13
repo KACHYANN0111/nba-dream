@@ -144,6 +144,19 @@ export function ageGrowth(age: number): number {
   return -2.0;
 }
 
+/** 成長タイプ：出現率・成長期が来る年齢の範囲・衰え始めのずれ（年） */
+export const GROWTH_TYPES = {
+  early: { rate: 0.3, from: 11, to: 13, declineShift: -1 },
+  normal: { rate: 0.45, from: 13, to: 16, declineShift: 0 },
+  late: { rate: 0.25, from: 16, to: 20, declineShift: 1 },
+} as const;
+/** 成長期の範囲内で毎年成長期が来る確率（範囲の最終年までに来なければ必ず来る） */
+export const SPURT_CHANCE = 0.45;
+/** 成長期の年の自然成長倍率 */
+export const SPURT_MULT = 2.0;
+/** 成長期以外の年（21歳まで）の自然成長倍率 */
+export const NON_SPURT_MULT = 0.8;
+
 /** 新ステージ開始時の実績の持ち越し率（直近の活躍を重視） */
 export const CARRY_OVER = { tournament: 0.6, scout: 0.7, practice: 0.75 };
 

@@ -122,6 +122,7 @@ export function ResultsScreen({ record: r, isBest, saveError, replay, onAgain, o
   };
 
   const shareText = `NBA DREAMで「${r.name}」の選手人生を終えた！\n最終評価：${rank.name}\nキャリア合計ポイント：${r.score.toLocaleString('ja-JP')}\n#NBADREAM`;
+  const shareUrl = 'https://nba-dream.pages.dev/';
 
   const share = async () => {
     const c = canvasRef.current;
@@ -131,19 +132,19 @@ export function ResultsScreen({ record: r, isBest, saveError, replay, onAgain, o
         if (blob) {
           const file = new File([blob], fileName, { type: 'image/png' });
           if (navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], text: shareText });
+            await navigator.share({ files: [file], text: `${shareText}\n${shareUrl}` });
             return;
           }
         }
       }
       if (navigator.share) {
-        await navigator.share({ text: shareText });
+        await navigator.share({ text: shareText, url: shareUrl });
         return;
       }
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
     }
-    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener');
+    window.open(`https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener');
   };
 
   const titles = titleList(r.awards);

@@ -166,3 +166,9 @@ export function fmtPct(p: number, digits = 1): string {
 export function fmtNum(n: number): string {
   return Math.round(n).toLocaleString('ja-JP');
 }
+
+export const GROWTH_TYPE_LABELS = {
+  early: { name: '早熟タイプ', desc: '11〜13歳に成長期。早く伸びるが、衰えも早い' },
+  normal: { name: '普通タイプ', desc: '13〜16歳に成長期' },
+  late: { name: '晩成タイプ', desc: '16〜20歳に成長期。遅咲きだが、長く活躍できる' },
+} as const;

@@ -5,11 +5,13 @@ import { CHOICES } from '../game/choices';
 import { acknowledgeStage, choose, currentStep, gateProbability, runGate, spin } from '../game/engine';
 import {
   GATE_LABELS,
+  ICON_LABELS,
   POSITION_LABELS,
   RARITY_LABELS,
   STAGE_LABELS,
   STAT_LABELS,
   STAT_SHORT,
+  GROWTH_TYPE_LABELS,
   STAT_ORDER,
   fmtPct,
 } from '../game/labels';
@@ -17,7 +19,7 @@ import { POSITION_WEIGHTS } from '../game/config';
 import { defaultRng } from '../game/rng';
 import { gateBreakdown, gradeOf, overall } from '../game/selection';
 import type { Settings } from '../game/storage';
-import type { Career, ChoiceResult, GateResult, IconId, Rarity, ReelEffect, SpinResult, StageId, StatKey } from '../game/types';
+import type { Career, ChoiceResult, GateResult, IconId, Rarity, ReelEffect, SpinResult, StageId, StatKey, GrowthType } from '../game/types';
 import { DraftReveal, RarityEffect } from './Effects';
 import { SlotMachine } from './SlotMachine';
 
@@ -50,6 +52,11 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
   const [reels, setReels] = useState<IconId[]>(['BALL', 'TROPHY', 'CROWN']);
   const [spinKey, setSpinKey] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [spurtPop, setSpurtPop] = useState<{ n: number; first: boolean; type: GrowthType }>({
+    n: 0,
+    first: false,
+    type: 'normal',
+  });
   const [fx, setFx] = useState<{ rarity: Rarity; n: number }>({ rarity: 'normal', n: 0 });
   const [draft, setDraft] = useState(false);
   const [showLog, setShowLog] = useState(false);
@@ -115,6 +122,11 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
     setPrev(career);
     setCareer(p.career);
     setView(p.view);
+    if (p.view.type === 'spin' && p.view.res.spurt) {
+      const sp = p.view.res.spurt;
+      setSpurtPop((n) => ({ n: n.n + 1, first: sp.first, type: sp.type }));
+      sfx.result('rare');
+    }
     const r = p.view.type === 'spin' ? p.view.res.rarity : p.view.type === 'gate' ? p.view.res.rarity : 'normal';
     if (p.view.type === 'gate' && !p.view.res.passed) {
       sfx.fail();
@@ -178,6 +190,12 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
   return (
     <div className="screen game">
       <RarityEffect rarity={fx.rarity} trigger={fx.n} />
+      {spurtPop.n > 0 && (
+        <div className="spurt-pop" key={spurtPop.n}>
+          <span className="spurt-pop__main">成長期！</span>
+          {spurtPop.first && <span className="spurt-pop__sub">{GROWTH_TYPE_LABELS[spurtPop.type].name}と判明</span>}
+        </div>
+      )}
       {draft && career.draft && (
         <DraftReveal
           team={career.team}
@@ -198,6 +216,9 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
           <strong>{career.profile.name}</strong>
           <span>
             {career.age}歳 ・ {POSITION_LABELS[career.profile.position]} ・ #{career.profile.number}
+          </span>
+          <span className={`growth-chip ${career.spurts.length ? `growth-chip--${career.growthType}` : ''}`}>
+            {career.spurts.length ? GROWTH_TYPE_LABELS[career.growthType].name : '成長タイプ ？'}
           </span>
         </div>
         <button className="icon-btn" onClick={() => setShowLog(true)} aria-label="キャリア年表">
@@ -226,6 +247,8 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
           <p className="theme-label" key={themeLabel}>
             {themeLabel}
           </p>
+          {/* 絵柄リールは内部の抽選・効果音用に動かし、画面には出さない */}
+          <div className="slot-hidden" aria-hidden>
           <SlotMachine
             reels={reels}
             spinKey={spinKey}
@@ -235,12 +258,15 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
             effects={reelEffects}
             onDone={onSlotDone}
           />
+          </div>
 
           <StatGrid
             career={career}
             prev={prev}
             rolling={busy && slotVariant === 'normal'}
             tick={spinKey}
+            spurt={!busy && view?.type === 'spin' && !!view.res.spurt}
+            onTap={!busy && step?.kind === 'spin' && !career.finished ? doSpin : undefined}
             title={
               busy && slotVariant === 'normal'
                 ? '回転中…'
@@ -264,7 +290,7 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
             {showGate && step.kind === 'gate' && <GatePanel career={career} gate={step.gate} />}
             {!view && step?.kind === 'spin' && !busy && (
               <div className="hint-card">
-                <p>スロットを回して{step.phase ? 'シーズン' : '1年'}を進めよう</p>
+                <p>能力パネルをタップするか「スピン」で{step.phase ? 'シーズン' : '1年'}を進めよう</p>
               </div>
             )}
             {busy && slotVariant !== 'normal' && <div className="hint-card hint-card--pulse">運命の判定中…</div>}
@@ -357,10 +383,20 @@ function SpinCard({ res }: { res: SpinResult }) {
         <span className={`rarity-chip rarity-chip--${res.rarity}`}>{RARITY_LABELS[res.rarity]}</span>
         {res.kind !== 'single' && <span className="combo-tag">{res.kind === 'triple' ? '3つ揃い！' : '2つ揃い'}</span>}
       </div>
+      {res.spurt && (
+        <div className="spurt-banner">
+          <strong>成長期到来！</strong>
+          <span>
+            {res.spurt.first ? `${GROWTH_TYPE_LABELS[res.spurt.type].name}と判明。` : ''}
+            この1年の自然な成長が2倍（合計 +{res.spurt.gains}）
+          </span>
+        </div>
+      )}
       <h3 className="event-card__title">{res.title}</h3>
       <p className="event-card__text">{res.text}</p>
       <p className="muted small change-note">
-        能力パネルの「＋数字」＝ リールの下の数字（スロット効果）＋ {res.age >= 22 ? 'シーズン中の成長・衰え' : '1年分の自然な成長'}
+        出目：{res.reels.map((r) => ICON_LABELS[r]).join('・')}（＋数字 ＝ スロット効果 ＋{' '}
+        {res.age >= 22 ? 'シーズン中の成長・衰え' : '1年分の自然な成長'}）
       </p>
       <InfoChips extras={res.extras} />
     </div>
@@ -495,6 +531,16 @@ function gradeFor(v: number): string {
   return GRADES.find(([min]) => v >= min)![1];
 }
 
+/** 回転中のタイル：数字がパラパラ変わる */
+function RollingNumber() {
+  const [n, setN] = useState(() => Math.floor(Math.random() * 10));
+  useEffect(() => {
+    const id = window.setInterval(() => setN(Math.floor(Math.random() * 12)), 55);
+    return () => window.clearInterval(id);
+  }, []);
+  return <span className="stile__roll">+{n}</span>;
+}
+
 /** 能力タイル（各能力に評価・数値・今回の＋数字） */
 function StatGrid({
   career,
@@ -502,21 +548,55 @@ function StatGrid({
   rolling,
   tick,
   title,
+  spurt,
+  onTap,
 }: {
   career: Career;
   prev: Career | null;
   rolling: boolean;
   tick: number;
   title: string;
+  spurt: boolean;
+  onTap?: () => void;
 }) {
+  // 止まったあと、左上から順番に数字を止める
+  const [stopped, setStopped] = useState(99);
+  const wasRolling = useRef(false);
+  useEffect(() => {
+    if (rolling) {
+      wasRolling.current = true;
+      setStopped(-1);
+      return;
+    }
+    if (!wasRolling.current) return;
+    wasRolling.current = false;
+    let i = 0;
+    setStopped(0);
+    sfx.reelStop(0);
+    const id = window.setInterval(() => {
+      i++;
+      setStopped(i);
+      if (i < 8) sfx.reelStop(i % 4);
+      if (i >= 8) window.clearInterval(id);
+    }, 110);
+    return () => window.clearInterval(id);
+  }, [rolling]);
+  const settled = stopped >= 8;
   const rows = changeRows(prev ?? career, career);
   const w = POSITION_WEIGHTS[career.profile.position];
   const fav = (Object.keys(w) as (keyof typeof w)[]).reduce((a, b) => (w[b] > w[a] ? b : a));
   const ovr = rows[0];
   const t = career.totals;
   return (
-    <section className="sgrid">
-      <p className="sgrid__title">{title}</p>
+    <section
+      className={`sgrid ${spurt && settled ? 'sgrid--spurt' : ''} ${onTap ? 'sgrid--tap' : ''}`}
+      onClick={onTap}
+      role={onTap ? 'button' : undefined}
+    >
+      <p className="sgrid__title">
+        {title}
+        {spurt && settled && <span className="sgrid__spurt">成長期</span>}
+      </p>
       <div className="sgrid__tiles">
         {rows.slice(1, 9).map((r, i) => {
           const g = gradeFor(r.after);
@@ -534,13 +614,12 @@ function StatGrid({
                 </span>
               </div>
               <div className="stile__box">
-                {rolling ? (
-                  <span className="stile__roll">?</span>
+                {rolling || stopped < i ? (
+                  <RollingNumber />
                 ) : prev ? (
                   <span
-                    key={tick}
+                    key={`${tick}-${stopped >= i}`}
                     className={`stile__diff ${r.diff > 0 ? 'is-up' : r.diff < 0 ? 'is-down' : 'is-zero'}`}
-                    style={{ animationDelay: `${i * 70}ms` }}
                   >
                     {r.diff > 0 ? '+' : r.diff < 0 ? '−' : '+'}
                     {Math.abs(r.diff)}
@@ -560,7 +639,7 @@ function StatGrid({
         {rows.slice(9).map((r) => (
           <span key={r.key}>
             {r.label} <b>{r.after}</b>
-            {prev && r.diff !== 0 && !rolling && <em className={r.diff > 0 ? 'is-up' : 'is-down'}>{fmtDiff(r.diff, 0)}</em>}
+            {prev && r.diff !== 0 && settled && <em className={r.diff > 0 ? 'is-up' : 'is-down'}>{fmtDiff(r.diff, 0)}</em>}
           </span>
         ))}
       </div>
@@ -570,7 +649,7 @@ function StatGrid({
           <strong>
             <AnimatedNumber value={ovr.after} decimals={1} />
           </strong>
-          {prev && ovr.diff !== 0 && !rolling && <em className={ovr.diff > 0 ? 'is-up' : 'is-down'}>{fmtDiff(ovr.diff, 1)}</em>}
+          {prev && ovr.diff !== 0 && settled && <em className={ovr.diff > 0 ? 'is-up' : 'is-down'}>{fmtDiff(ovr.diff, 1)}</em>}
         </div>
         <div className="sgrid__totals">
           <span>

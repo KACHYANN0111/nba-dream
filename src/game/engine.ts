@@ -4,6 +4,10 @@
 // =====================================================================
 import {
   ageGrowth,
+  GROWTH_TYPES,
+  SPURT_CHANCE,
+  SPURT_MULT,
+  NON_SPURT_MULT,
   CARRY_OVER,
   COMBO_MULT,
   ICON_UNIT,
@@ -28,6 +32,7 @@ import type {
   ComboKind,
   GateId,
   GateResult,
+  GrowthType,
   IconId,
   League,
   Profile,
@@ -44,6 +49,22 @@ export const ICONS: IconId[] = ['BALL', 'SHOES', 'TRAINING', 'TROPHY', 'SCOUT', 
 const PLAY_STATS: StatKey[] = ['shooting', 'dribbling', 'speed', 'jump', 'defense', 'stamina', 'iq'];
 
 // ---------------- 生成 ----------------
+
+function rollGrowthType(rng: Rng): GrowthType {
+  const r = rng();
+  if (r < GROWTH_TYPES.early.rate) return 'early';
+  if (r < GROWTH_TYPES.early.rate + GROWTH_TYPES.normal.rate) return 'normal';
+  return 'late';
+}
+
+/** その年に成長期が来るか */
+function rollSpurt(c: Career, age: number, rng: Rng): boolean {
+  const t = GROWTH_TYPES[c.growthType];
+  if (age < t.from || age > t.to) return false;
+  const r = rng();
+  if (c.spurts.length > 0) return r < SPURT_CHANCE * 0.5; // 2回目以降は少し来にくい
+  return age === t.to || r < SPURT_CHANCE;
+}
 
 export function createCareer(profile: Profile, rng: Rng): Career {
   const potential = Math.round(clamp(normal(rng, 56, 15), 22, 99));
@@ -80,6 +101,8 @@ export function createCareer(profile: Profile, rng: Rng): Career {
     queue: [],
     stats,
     initialPotential: potential,
+    growthType: rollGrowthType(rng),
+    spurts: [],
     tournament: 5,
     scout: 0,
     practice: 5,
@@ -413,12 +436,15 @@ function applyIcons(
 }
 
 /** 年齢による自然成長（1年分） */
-function naturalGrowth(c: Career, rng: Rng, deltas: Partial<Stats>) {
-  const g = ageGrowth(c.age);
+function naturalGrowth(c: Career, rng: Rng, deltas: Partial<Stats>, spurt = false) {
+  const shift = GROWTH_TYPES[c.growthType].declineShift;
+  const g = c.age > 22 ? ageGrowth(c.age - shift) : ageGrowth(c.age);
   const potF = 0.72 + c.stats.potential / 320;
+  // 成長期の年は大きく伸び、それ以外の若い年は少し控えめ（成長の総量はほぼ同じ）
+  const sp = spurt ? SPURT_MULT : c.age <= 21 ? NON_SPURT_MULT : 1;
   for (const k of PLAY_STATS) {
     let v: number;
-    if (g >= 0) v = g * potF * c.mods.growth * rand(rng, 0.6, 1.4);
+    if (g >= 0) v = g * potF * c.mods.growth * sp * rand(rng, 0.6, 1.4);
     else {
       v = g * rand(rng, 0.6, 1.4);
       if (k === 'speed' || k === 'jump') v *= 1.6;
@@ -509,6 +535,7 @@ export function spin(c: Career, rng: Rng, forcedReels?: IconId[]): SpinResult {
   let title: string;
   let text: string;
   const effectLog: EffectLog = {};
+  let spurt: SpinResult['spurt'];
 
   if (c.stage === 'pro' && step.phase) {
     const r = proPhase(c, rng, step, counts, deltas, extras, effectLog);
@@ -518,7 +545,17 @@ export function spin(c: Career, rng: Rng, forcedReels?: IconId[]): SpinResult {
   } else {
     c.age = step.age;
     const years = step.seasons ?? 1;
-    for (let i = 0; i < years; i++) naturalGrowth(c, rng, deltas);
+    for (let i = 0; i < years; i++) {
+      const age = c.age - (years - 1 - i);
+      const isSpurt = rollSpurt(c, age, rng);
+      if (isSpurt) {
+        const before = PLAY_STATS.reduce((a, k) => a + c.stats[k], 0);
+        naturalGrowth(c, rng, deltas, true);
+        const gains = Math.round(PLAY_STATS.reduce((a, k) => a + c.stats[k], 0) - before);
+        spurt = { first: c.spurts.length === 0, type: c.growthType, gains };
+        c.spurts.push(age);
+      } else naturalGrowth(c, rng, deltas);
+    }
     applyIcons(c, counts, rng, deltas, extras, effectLog);
     amateurSeason(c, rng, years);
     const t = pickTemplate(c, icon, kind, rng);
@@ -534,7 +571,7 @@ export function spin(c: Career, rng: Rng, forcedReels?: IconId[]): SpinResult {
   pushLog(c, `${title}：${text}`, rarity);
   advance(c, rng);
   const reelEffects = splitByReel(reels, effectLog);
-  return { reels, reelEffects, icon, kind, rarity, title, text, deltas, extras, age: step.age, theme: step.theme };
+  return { reels, reelEffects, icon, kind, rarity, title, text, deltas, extras, age: step.age, theme: step.theme, spurt };
 }
 
 const RARITY_ORDER: Rarity[] = ['normal', 'rare', 'superRare', 'legend', 'mythic'];

@@ -102,6 +102,8 @@ export interface Mods {
   salaryMult: number;
 }
 
+export type GrowthType = 'early' | 'normal' | 'late';
+
 export interface Career {
   id: string;
   profile: Profile;
@@ -110,6 +112,8 @@ export interface Career {
   queue: Step[];
   stats: Stats;
   initialPotential: number;
+  growthType: GrowthType; // 成長タイプ（最初の成長期で判明）
+  spurts: number[]; // 成長期が来た年齢
   tournament: number; // 大会実績 0-100
   scout: number; // スカウト評価 0-100
   practice: number; // 練習実績 0-100
@@ -153,6 +157,8 @@ export interface SpinResult {
   extras: string[];
   age: number;
   theme: string;
+  /** この年に成長期が来たか（first = 初めての成長期でタイプ判明） */
+  spurt?: { first: boolean; type: GrowthType; gains: number };
 }
 
 export interface GateResult {

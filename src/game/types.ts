@@ -1,0 +1,187 @@
+// ===== 型定義（内部名は英語、画面表示は labels.ts で日本語化） =====
+
+export type Position = 'PG' | 'SG' | 'SF' | 'PF' | 'C';
+export type Hand = 'right' | 'left';
+export type StatKey =
+  | 'shooting'
+  | 'dribbling'
+  | 'speed'
+  | 'jump'
+  | 'defense'
+  | 'stamina'
+  | 'iq'
+  | 'potential';
+export type Stats = Record<StatKey, number>;
+
+export type IconId =
+  | 'BALL'
+  | 'SHOES'
+  | 'TRAINING'
+  | 'TROPHY'
+  | 'SCOUT'
+  | 'CONTRACT'
+  | 'DRAFT'
+  | 'CROWN';
+
+export type Rarity = 'normal' | 'rare' | 'superRare' | 'legend' | 'mythic';
+export type StageId = 'child' | 'junior' | 'high' | 'path' | 'lowPath' | 'pro';
+export type GateId = 'g1' | 'g2' | 'elite' | 'g3' | 'g4';
+export type PathId = 'college' | 'overseas' | 'pro';
+export type LowPathId = 'univ' | 'club';
+export type Outcome = 'nba' | 'overseas' | 'domestic' | 'elite' | 'general' | 'other';
+export type League = 'amateur' | 'nba' | 'overseas' | 'domestic';
+export type ProPhase = 'rookie' | 'growth' | 'prime' | 'veteran';
+export type ComboKind = 'single' | 'pair' | 'triple';
+
+export type RankId =
+  | 'HALL_OF_FAME'
+  | 'NBA_LEGEND'
+  | 'NBA_SUPERSTAR'
+  | 'NBA_STAR'
+  | 'NBA_PLAYER'
+  | 'INTERNATIONAL_STAR'
+  | 'PROFESSIONAL_PLAYER'
+  | 'COLLEGE_LEGEND'
+  | 'STUDENT_STANDOUT'
+  | 'CAREER_ENDED';
+
+export type ChoiceId = 'childClub' | 'juniorScout' | 'highFocus' | 'path' | 'lowPath' | 'proMove';
+
+export interface Profile {
+  name: string;
+  position: Position;
+  height: number; // 成人時の身長（cm）
+  hand: Hand;
+  number: number; // 背番号
+}
+
+export type Step =
+  | { kind: 'stage'; stage: StageId }
+  | { kind: 'spin'; age: number; theme: string; phase?: ProPhase; seasons?: number }
+  | { kind: 'choice'; id: ChoiceId }
+  | { kind: 'gate'; gate: GateId };
+
+export interface Totals {
+  seasons: number;
+  games: number;
+  points: number;
+  rebounds: number;
+  assists: number;
+  steals: number;
+  blocks: number;
+  nbaGames: number;
+  nbaSeasons: number;
+  proSeasons: number;
+}
+
+export interface Awards {
+  mvp: number;
+  titles: number; // NBA優勝
+  finalsMvp: number;
+  scoringTitles: number;
+  allStar: number;
+  hof: boolean;
+  proTitles: number; // NBA以外のプロリーグ優勝
+  honors: string[]; // その他の実績（大会優勝など）
+}
+
+export interface LogEntry {
+  age: number;
+  text: string;
+  rarity: Rarity;
+}
+
+export interface Mods {
+  growth: number; // 成長率倍率
+  g3: number; // プロ候補選抜への補正（z値）
+  g4: number; // NBA指名への補正（z値）
+  overseas: number; // 海外プロ契約への補正（z値）
+  elite: number; // 大学活躍判定への補正（z値）
+  titleBonus: number; // 優勝確率への加算
+  statBonus: number; // プロ成績倍率
+  salaryMult: number;
+}
+
+export interface Career {
+  id: string;
+  profile: Profile;
+  age: number;
+  stage: StageId;
+  queue: Step[];
+  stats: Stats;
+  initialPotential: number;
+  tournament: number; // 大会実績 0-100
+  scout: number; // スカウト評価 0-100
+  practice: number; // 練習実績 0-100
+  track: Partial<Record<GateId, boolean>>;
+  gateProbs: Partial<Record<GateId, number>>;
+  path: PathId | null;
+  lowPath: LowPathId | null;
+  mods: Mods;
+  league: League;
+  team: string;
+  teamHistory: string[];
+  draft: { round: number; pick: number } | null;
+  outcome: Outcome | null;
+  totals: Totals;
+  awards: Awards;
+  salary: number; // 通算年俸（万ドル）
+  peakRating: number;
+  log: LogEntry[];
+  recentEvents: string[];
+  choices: Partial<Record<ChoiceId, string>>;
+  spins: number;
+  finished: boolean;
+}
+
+/** リール1つ分の効果（画面表示用） */
+export interface ReelEffect {
+  label: string;
+  value: number;
+  unit?: string;
+}
+
+export interface SpinResult {
+  reels: IconId[];
+  reelEffects: ReelEffect[][];
+  icon: IconId;
+  kind: ComboKind;
+  rarity: Rarity;
+  title: string;
+  text: string;
+  deltas: Partial<Stats>;
+  extras: string[];
+  age: number;
+  theme: string;
+}
+
+export interface GateResult {
+  gate: GateId;
+  probability: number;
+  passed: boolean;
+  reels: IconId[];
+  rarity: Rarity;
+  title: string;
+  text: string;
+  extras: string[];
+}
+
+export interface ChoiceOption {
+  id: string;
+  label: string;
+  merit: string;
+  demerit: string;
+}
+
+export interface ChoiceDef {
+  id: ChoiceId;
+  title: string;
+  description: string;
+  options: ChoiceOption[];
+}
+
+export interface ChoiceResult {
+  text: string;
+  deltas: Partial<Stats>;
+  extras: string[];
+}

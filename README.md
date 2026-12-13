@@ -2,6 +2,8 @@
 
 **FROM STREET COURT TO THE WORLD** — スロットを回して少年の選手人生を進める、ブラウザ向けバスケットボール人生シミュレーションです（1プレイ約1〜2分）。
 
+**遊ぶ：https://nba-dream.pages.dev** （スマートフォンでもそのまま遊べます）
+
 React + TypeScript + Vite で作っています。外部APIは使わず、効果音は Web Audio API で生成し、記録は localStorage に保存します。
 
 > 本作は NBA（National Basketball Association）および実在の団体・選手とは無関係の非公式ファンゲームです。登場するチーム名・選手名はすべて架空で、公式のロゴ・肖像・素材は使用していません。
@@ -81,10 +83,9 @@ npm run calibrate      # 目標到達率に合わせて src/game/calibration.ts 
    （リポジトリのルートがこのフォルダでない場合は、Root directory に `nba-dream` を指定）
 4. Save and Deploy
 
-**CLI で直接アップロードする場合**
+**CLI で直接アップロードする場合**（現在の公開方法）
 ```bash
-npm run build
-npx wrangler pages deploy dist --project-name nba-dream
+npm run deploy   # ビルドして nba-dream.pages.dev に反映
 ```
 
 単一ページ構成なので、ルーティングの追加設定は不要です。`public/_headers` で静的アセットを長期キャッシュします。

@@ -1,7 +1,7 @@
 // 大量キャリア自動シミュレーション（確率検証用）
 import { CHOICES } from './choices';
 import { IDEAL_HEIGHT } from './config';
-import { acknowledgeStage, choose, createCareer, currentStep, runGate, spin } from './engine';
+import { acknowledgeStage, choose, createCareer, currentStep, finishMatch, runGate, spin, startMatch } from './engine';
 import { mulberry32, normal, pick, type Rng } from './rng';
 import { computeCareerScore, determineRank } from './score';
 import type { Career, ChoiceId, Outcome, Position, Profile, RankId } from './types';
@@ -49,6 +49,11 @@ export function simulateCareer(rng: Rng, policy: Policy = 'random', profile?: Pr
     if (step.kind === 'stage') acknowledgeStage(c, rng);
     else if (step.kind === 'spin') spin(c, rng);
     else if (step.kind === 'gate') runGate(c, rng);
+    else if (step.kind === 'match') {
+      const m = startMatch(c, rng);
+      const play = m.clutch ? (policy === 'strategic' ? m.clutch.plays.reduce((x, y) => (y.p > x.p ? y : x)).id : pick(rng, m.clutch.plays).id) : undefined;
+      finishMatch(c, rng, m, play);
+    }
     else {
       const def = CHOICES[step.id];
       const opt =

@@ -33,6 +33,11 @@ import type {
   GateId,
   GateResult,
   GrowthType,
+  MatchId,
+  MatchPlay,
+  MatchResult,
+  MatchSetup,
+  PlayId,
   IconId,
   League,
   Profile,
@@ -150,6 +155,7 @@ function stageSteps(stage: StageId): Step[] {
         { kind: 'choice', id: 'childClub' },
         { kind: 'spin', age: 11, theme: '才能の芽生え' },
         { kind: 'spin', age: 12, theme: '初めての大会' },
+        { kind: 'match', id: 'child' },
       ];
     case 'junior':
       return [
@@ -158,6 +164,7 @@ function stageSteps(stage: StageId): Step[] {
         { kind: 'choice', id: 'juniorScout' },
         { kind: 'spin', age: 14, theme: 'レギュラー争い' },
         { kind: 'spin', age: 15, theme: '地区大会・全国大会' },
+        { kind: 'match', id: 'junior' },
         { kind: 'gate', gate: 'g1' },
       ];
     case 'high':
@@ -167,6 +174,7 @@ function stageSteps(stage: StageId): Step[] {
         { kind: 'choice', id: 'highFocus' },
         { kind: 'spin', age: 17, theme: '全国大会への挑戦' },
         { kind: 'spin', age: 18, theme: 'スカウトの視線' },
+        { kind: 'match', id: 'high' },
         { kind: 'gate', gate: 'g2' },
       ];
     case 'path':
@@ -176,6 +184,7 @@ function stageSteps(stage: StageId): Step[] {
         { kind: 'spin', age: 19, theme: '新天地での挑戦' },
         { kind: 'spin', age: 20, theme: '壁を越えろ' },
         { kind: 'spin', age: 21, theme: '最終シーズン' },
+        { kind: 'match', id: 'path' },
         { kind: 'gate', gate: 'g3' },
       ];
     case 'lowPath':
@@ -184,6 +193,7 @@ function stageSteps(stage: StageId): Step[] {
         { kind: 'choice', id: 'lowPath' },
         { kind: 'spin', age: 20, theme: '新しい環境', seasons: 2 },
         { kind: 'spin', age: 21, theme: '最後のシーズン', seasons: 2 },
+        { kind: 'match', id: 'lowPath' },
         { kind: 'gate', gate: 'elite' },
       ];
     case 'pro':
@@ -194,6 +204,7 @@ function stageSteps(stage: StageId): Step[] {
         { kind: 'spin', age: 24, theme: PRO_PHASES[1].theme, phase: 'growth', seasons: PRO_PHASES[1].seasons },
         { kind: 'choice', id: 'proMove' },
         { kind: 'spin', age: 27, theme: PRO_PHASES[2].theme, phase: 'prime', seasons: PRO_PHASES[2].seasons },
+        { kind: 'match', id: 'pro' },
         { kind: 'spin', age: 31, theme: PRO_PHASES[3].theme, phase: 'veteran', seasons: PRO_PHASES[3].seasons },
       ];
   }
@@ -953,4 +964,206 @@ export function runGate(c: Career, rng: Rng): GateResult {
   if (gate !== 'g4') pushLog(c, `${labels.title}：${passed ? labels.pass : labels.fail}`, rarity);
   advance(c, rng);
   return { gate, probability: p, passed, reels, rarity, title: passed ? labels.pass : labels.fail, text, extras };
+}
+
+// ---------------- 節目の試合 ----------------
+
+const MATCH_INFO: Record<MatchId, { base: number; extra: number }> = {
+  child: { base: 9, extra: 0 },
+  junior: { base: 13, extra: 2 },
+  high: { base: 17, extra: 3 },
+  path: { base: 19, extra: 4 },
+  lowPath: { base: 18, extra: 2 },
+  pro: { base: 25, extra: 0 },
+};
+
+const OPPONENTS: Record<MatchId, string[]> = {
+  child: ['青葉ミニバス', '港北ジュニア', '桜ヶ丘キッズ', '東山ファイターズ'],
+  junior: ['私立鳳凰中', '市立北斗中', '白鷺学園中', '大鷲中'],
+  high: ['帝陵学園', '海星大附属', '北辰工業', '聖マリノ高'],
+  path: ['東都大学', '関西学院体育大', 'ベルグラード・ユース', '北洋大学'],
+  lowPath: ['南州クラブ', '実業団レッズ', '湾岸ブルース', '城西大学'],
+  pro: ['ベイシティ・タイタンズ', 'ノースリッジ・ウルブズ', 'サンバレー・コメッツ', 'リバーポート・キングス'],
+};
+
+export function matchTitle(c: Career, id: MatchId): string {
+  switch (id) {
+    case 'child':
+      return 'ミニバス大会 決勝';
+    case 'junior':
+      return '中学最後の大会 決勝';
+    case 'high':
+      return '全国高校選手権 決勝';
+    case 'path':
+      return c.path === 'overseas' ? '海外ユースリーグ 決勝' : c.path === 'pro' ? 'リーグ プレーオフ決勝' : '大学選手権 決勝';
+    case 'lowPath':
+      return 'リーグ最終戦';
+    case 'pro':
+      return c.league === 'nba' ? 'NBAファイナル 第7戦' : c.league === 'overseas' ? '海外リーグ 優勝決定戦' : '国内リーグ ファイナル';
+  }
+}
+
+function matchDiff(c: Career, id: MatchId): number {
+  const rating = overall(c) + (c.tournament - 40) * 0.05;
+  if (id === 'pro') {
+    const lv = c.league === 'amateur' ? LEAGUE_LEVEL.domestic : LEAGUE_LEVEL[c.league];
+    return rating - (lv + (c.league === "nba" ? 13 : 4));
+  }
+  return rating - (levelForAge(c.age) + MATCH_INFO[id].extra);
+}
+
+function clutchPlays(c: Career): MatchPlay[] {
+  const s = c.stats;
+  return [
+    { id: 'three', label: '自分で3ポイント', desc: 'シュート力で勝負。決まれば一発逆転', p: clamp(0.16 + s.shooting / 240, 0.15, 0.62), points: 3 },
+    {
+      id: 'drive',
+      label: 'ドライブで切り込む',
+      desc: 'スピード・ドリブル・ジャンプで勝負',
+      p: clamp(0.22 + (s.speed + s.dribbling + s.jump) / 3 / 210, 0.2, 0.72),
+      points: 2,
+    },
+    { id: 'pass', label: '味方へアシスト', desc: 'バスケIQで最善の選択', p: clamp(0.28 + s.iq / 240, 0.25, 0.66), points: 2 },
+  ];
+}
+
+/** 試合を始める（キャリアは変更しない） */
+export function startMatch(c: Career, rng: Rng): MatchSetup {
+  const step = currentStep(c);
+  if (!step || step.kind !== 'match') throw new Error('試合の段階ではありません');
+  const id = step.id;
+  const diff = matchDiff(c, id);
+  const winP = clamp(1 / (1 + Math.exp(-diff / 6)), 0.08, 0.92);
+  const B = MATCH_INFO[id].base;
+  const bias = (winP - 0.5) * 5;
+  const q = (b: number) => Math.max(2, Math.round(B + b + normal(rng, 0, B * 0.18)));
+  const quarters: [number, number][] = [0, 1, 2, 3].map(() => [q(bias), q(-bias)] as [number, number]);
+  let clutch: MatchSetup['clutch'] = null;
+  let target: number; // 第4Q終了時（勝負所では残り5秒時点）の得点差
+  const clutchChance = id === 'pro' && c.league === 'nba' ? 0.25 : 0.55;
+  if (rng() < clutchChance) {
+    // 残り5秒、わずかにリードされている
+    const r = rng();
+    const deficit = r < 0.4 ? 1 : r < 0.8 ? 2 : 3;
+    target = -deficit;
+    // NBAファイナルの守備は堅く、最後のプレーは決まりにくい
+    const hard = id === 'pro' && c.league === 'nba' ? 0.7 : 1;
+    clutch = { deficit, plays: clutchPlays(c).map((p) => ({ ...p, p: p.p * hard })) };
+  } else {
+    const won = rng() < winP;
+    const margin = randInt(rng, 3, 16);
+    target = won ? margin : -margin;
+  }
+  // 点差の調整を第3・第4クォーターに振り分ける（不自然な大量得点を避ける）
+  const cur = quarters.reduce((d, x) => d + x[0] - x[1], 0);
+  const need = target - cur;
+  const side = need > 0 ? 0 : 1;
+  const amt = Math.abs(need);
+  const half = Math.floor(amt / 2);
+  quarters[2][side] += half;
+  quarters[3][side] += amt - half;
+  const total = quarters.reduce((a, x) => a + x[0], 0);
+  const share = clamp(0.2 + (c.stats.shooting - levelForAge(c.age)) / 200 + rand(rng, -0.05, 0.1), 0.1, 0.48);
+  const pts = Math.max(0, Math.round(total * share));
+  const h = (c.profile.height - 200) / 10;
+  const posReb = { PG: 3, SG: 4, SF: 6, PF: 8, C: 10 }[c.profile.position];
+  const posAst = { PG: 7, SG: 3, SF: 3, PF: 2, C: 2 }[c.profile.position];
+  return {
+    id,
+    title: matchTitle(c, id),
+    team: c.team,
+    opponent: pick(rng, OPPONENTS[id]),
+    winP,
+    quarters,
+    clutch,
+    pts,
+    reb: Math.max(0, Math.round(posReb + h + rand(rng, -2, 3))),
+    ast: Math.max(0, Math.round(posAst * (0.6 + c.stats.iq / 150) + rand(rng, -1, 2))),
+  };
+}
+
+/** 試合の結果を確定してキャリアに反映する */
+export function finishMatch(c: Career, rng: Rng, setup: MatchSetup, playId?: PlayId): MatchResult {
+  const sum = (i: 0 | 1) => setup.quarters.reduce((a, x) => a + x[i], 0);
+  let a = sum(0);
+  let b = sum(1);
+  let pts = setup.pts;
+  let play: MatchResult['play'] = null;
+  let overtime = false;
+  let won: boolean;
+  if (setup.clutch) {
+    const p = setup.clutch.plays.find((x) => x.id === playId) ?? setup.clutch.plays[0];
+    const success = rng() < p.p;
+    play = { id: p.id, label: p.label, success };
+    if (success) {
+      a += p.points;
+      if (p.id !== 'pass') pts += p.points;
+    }
+    if (a > b) won = true;
+    else if (a < b) won = false;
+    else {
+      overtime = true;
+      won = rng() < setup.winP;
+      const oa = randInt(rng, 6, 12);
+      a += oa;
+      b += oa + (won ? -randInt(rng, 1, 5) : randInt(rng, 1, 5));
+    }
+  } else won = a > b;
+  const final: [number, number] = [a, b];
+
+  const hero = !!play?.success && won;
+  const share = pts / Math.max(1, a);
+  const mvp = won && (hero || share >= 0.3);
+  const extras: string[] = [];
+  const isPro = setup.id === 'pro';
+  if (!isPro) {
+    const before = { t: c.tournament, s: c.scout };
+    if (won) {
+      c.tournament = clamp(c.tournament + 14 + (mvp ? 4 : 0), 0, 100);
+      c.scout = clamp(c.scout + 8 + (hero ? 6 : 0) + (mvp ? 3 : 0), 0, 100);
+      c.awards.honors.push(`${c.age}歳 ${setup.title.replace(/ 決勝| 最終戦/, '')} 優勝`);
+    } else {
+      c.tournament = clamp(c.tournament + 4, 0, 100);
+      c.scout = clamp(c.scout + 2 + (share >= 0.3 ? 3 : 0), 0, 100);
+    }
+    const dt = Math.round(c.tournament - before.t);
+    const ds = Math.round(c.scout - before.s);
+    if (dt > 0) extras.push(`大会成績 +${dt}`);
+    if (ds > 0) extras.push(`スカウト評価 +${ds}`);
+  } else if (won) {
+    if (c.league === 'nba') {
+      c.awards.titles++;
+      if (mvp) c.awards.finalsMvp++;
+      extras.push('NBA優勝 +1');
+      if (mvp) extras.push('ファイナルMVP');
+    } else {
+      c.awards.proTitles++;
+      extras.push('リーグ優勝 +1');
+    }
+  }
+  if (mvp && !isPro) extras.push('大会MVP');
+
+  const rarity: Rarity = won ? (hero ? (isPro ? 'legend' : 'superRare') : isPro ? 'superRare' : 'rare') : 'normal';
+  const score = `${final[0]} - ${final[1]}`;
+  let title: string;
+  let text: string;
+  if (won && hero) {
+    title = play!.id === 'pass' ? '魂のアシストで逆転勝利！' : 'ブザービーターで逆転勝利！';
+    text = `残り5秒、${play!.label}を選択。${play!.id === 'pass' ? '味方のシュートが' : 'ボールは'}リングに吸い込まれた。${score}で${setup.opponent}を下した！`;
+  } else if (won && overtime) {
+    title = '延長戦を制した！';
+    text = `土壇場で同点に追いつき、延長戦の末に${score}で勝利。`;
+  } else if (won) {
+    title = '優勝！';
+    text = `${setup.opponent}を${score}で破り、頂点に立った。${pts}得点の活躍。`;
+  } else if (play) {
+    title = overtime ? '延長戦の末に惜敗…' : 'あと一歩届かず…';
+    text = `最後の${play.label}は${play.success ? '決まったが' : '外れ'}、${score}で敗れた。この悔しさが次の糧になる。`;
+  } else {
+    title = '準優勝';
+    text = `${setup.opponent}に${score}で敗れた。それでも${pts}得点を挙げ、存在感を示した。`;
+  }
+  pushLog(c, `${setup.title}：${won ? '優勝' : '敗退'}（${score}${mvp ? '・MVP' : ''}）`, rarity);
+  advance(c, rng);
+  return { setup, won, overtime, final, play, pts, mvp, title, text, extras, rarity };
 }

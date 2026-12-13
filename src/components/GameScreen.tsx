@@ -19,14 +19,16 @@ import { POSITION_WEIGHTS } from '../game/config';
 import { defaultRng } from '../game/rng';
 import { gateBreakdown, gradeOf, overall } from '../game/selection';
 import type { Settings } from '../game/storage';
-import type { Career, ChoiceResult, GateResult, IconId, Rarity, ReelEffect, SpinResult, StageId, StatKey, GrowthType } from '../game/types';
+import type { Career, ChoiceResult, GateResult, IconId, Rarity, ReelEffect, SpinResult, StageId, StatKey, GrowthType, MatchResult } from '../game/types';
 import { DraftReveal, RarityEffect } from './Effects';
+import { MatchView } from './MatchView';
 import { SlotMachine } from './SlotMachine';
 
 type View =
   | { type: 'spin'; res: SpinResult }
   | { type: 'choice'; res: ChoiceResult; label: string }
-  | { type: 'gate'; res: GateResult };
+  | { type: 'gate'; res: GateResult }
+  | { type: 'match'; res: MatchResult };
 
 interface Props {
   initial: Career;
@@ -176,6 +178,8 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
         : `${step.age}歳 ― ${step.theme}`
       : step?.kind === 'gate'
         ? GATE_LABELS[step.gate].sub
+        : step?.kind === 'match' || view?.type === 'match'
+          ? '節目の大一番'
         : view?.type === 'spin'
           ? `${view.res.age}歳 ― ${view.res.theme}`
           : career.finished
@@ -186,6 +190,13 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
   const showChoice = !busy && !view && step?.kind === 'choice';
   const showGate = !busy && !view && step?.kind === 'gate';
   const showStage = !busy && !view && step?.kind === 'stage';
+  const showMatch = !busy && !view && step?.kind === 'match';
+  const onMatchDone = (next: Career, res: MatchResult) => {
+    setPrev(career);
+    setCareer(next);
+    setView({ type: 'match', res });
+    if (res.won && res.rarity !== 'normal') setFx((f) => ({ rarity: res.rarity, n: f.n + 1 }));
+  };
 
   return (
     <div className="screen game">
@@ -286,6 +297,7 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
             {view?.type === 'spin' && <SpinCard res={view.res} />}
             {view?.type === 'choice' && <ChoiceResultCard res={view.res} label={view.label} />}
             {view?.type === 'gate' && <GateResultCard res={view.res} />}
+            {view?.type === 'match' && <MatchResultCard res={view.res} />}
             {showChoice && step.kind === 'choice' && <ChoicePanel id={step.id} onPick={doChoice} />}
             {showGate && step.kind === 'gate' && <GatePanel career={career} gate={step.gate} />}
             {!view && step?.kind === 'spin' && !busy && (
@@ -311,6 +323,9 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
 
       </div>
 
+      {showMatch && step.kind === 'match' && (
+        <MatchView career={career} id={step.id} rng={rng} fast={fast} onDone={onMatchDone} />
+      )}
       {showStage && step.kind === 'stage' && <StageIntro career={career} stage={step.stage} onStart={doStage} />}
       {showLog && <LogModal career={career} onClose={() => setShowLog(false)} />}
     </div>
@@ -398,6 +413,22 @@ function SpinCard({ res }: { res: SpinResult }) {
         出目：{res.reels.map((r) => ICON_LABELS[r]).join('・')}（＋数字 ＝ スロット効果 ＋{' '}
         {res.age >= 22 ? 'シーズン中の成長・衰え' : '1年分の自然な成長'}）
       </p>
+      <InfoChips extras={res.extras} />
+    </div>
+  );
+}
+
+function MatchResultCard({ res }: { res: MatchResult }) {
+  return (
+    <div className={`event-card event-card--${res.won ? res.rarity : 'normal'}`}>
+      <div className="event-card__top">
+        <span className={`rarity-chip rarity-chip--${res.won ? res.rarity : 'normal'}`}>{res.won ? '勝利' : '敗北'}</span>
+        <span className="combo-tag">{res.setup.title}</span>
+      </div>
+      <h3 className="event-card__title">
+        {res.title}　{res.final[0]} - {res.final[1]}
+      </h3>
+      <p className="event-card__text">{res.text}</p>
       <InfoChips extras={res.extras} />
     </div>
   );

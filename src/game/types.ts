@@ -59,7 +59,47 @@ export type Step =
   | { kind: 'stage'; stage: StageId }
   | { kind: 'spin'; age: number; theme: string; phase?: ProPhase; seasons?: number }
   | { kind: 'choice'; id: ChoiceId }
-  | { kind: 'gate'; gate: GateId };
+  | { kind: 'gate'; gate: GateId }
+  | { kind: 'match'; id: MatchId };
+
+export type MatchId = 'child' | 'junior' | 'high' | 'path' | 'lowPath' | 'pro';
+export type PlayId = 'three' | 'drive' | 'pass';
+
+export interface MatchPlay {
+  id: PlayId;
+  label: string;
+  desc: string;
+  p: number; // 成功確率
+  points: 2 | 3;
+}
+
+/** 試合の準備（試合前〜勝負所まで） */
+export interface MatchSetup {
+  id: MatchId;
+  title: string;
+  team: string;
+  opponent: string;
+  winP: number; // 事前の勝率の目安
+  quarters: [number, number][]; // 各クォーターの得点（勝負所がある場合、第4Qは残り5秒時点）
+  clutch: { deficit: number; plays: MatchPlay[] } | null;
+  pts: number;
+  reb: number;
+  ast: number;
+}
+
+export interface MatchResult {
+  setup: MatchSetup;
+  won: boolean;
+  overtime: boolean;
+  final: [number, number];
+  play: { id: PlayId; label: string; success: boolean } | null;
+  pts: number;
+  mvp: boolean;
+  title: string;
+  text: string;
+  extras: string[];
+  rarity: Rarity;
+}
 
 export interface Totals {
   seasons: number;

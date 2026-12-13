@@ -9,13 +9,15 @@ import {
   RARITY_LABELS,
   STAGE_LABELS,
   STAT_LABELS,
+  STAT_SHORT,
   STAT_ORDER,
   fmtPct,
 } from '../game/labels';
+import { POSITION_WEIGHTS } from '../game/config';
 import { defaultRng } from '../game/rng';
 import { gateBreakdown, gradeOf, overall } from '../game/selection';
 import type { Settings } from '../game/storage';
-import type { Career, ChoiceResult, GateResult, IconId, Rarity, ReelEffect, SpinResult, StageId } from '../game/types';
+import type { Career, ChoiceResult, GateResult, IconId, Rarity, ReelEffect, SpinResult, StageId, StatKey } from '../game/types';
 import { DraftReveal, RarityEffect } from './Effects';
 import { SlotMachine } from './SlotMachine';
 
@@ -168,8 +170,6 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
             ? 'キャリア終了'
             : STAGE_LABELS[career.stage].title;
 
-  const compare = view && view.type !== 'gate' ? prev : null;
-  const rows = compare ? changeRows(compare, career) : [];
 
   const showChoice = !busy && !view && step?.kind === 'choice';
   const showGate = !busy && !view && step?.kind === 'gate';
@@ -236,9 +236,29 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
             onDone={onSlotDone}
           />
 
+          <StatGrid
+            career={career}
+            prev={prev}
+            rolling={busy && slotVariant === 'normal'}
+            tick={spinKey}
+            title={
+              busy && slotVariant === 'normal'
+                ? '回転中…'
+                : view?.type === 'spin'
+                  ? view.res.age >= 22
+                    ? `${view.res.theme}の成長`
+                    : `${view.res.age}歳の成長`
+                  : view?.type === 'choice'
+                    ? '選択による変化'
+                    : step?.kind === 'spin'
+                      ? `タップして${step.phase ? 'シーズン' : '1年'}を回す`
+                      : '能力'
+            }
+          />
+
           <div className="stage-area" ref={resultRef}>
-            {view?.type === 'spin' && <SpinCard res={view.res} rows={rows} />}
-            {view?.type === 'choice' && <ChoiceResultCard res={view.res} label={view.label} rows={rows} />}
+            {view?.type === 'spin' && <SpinCard res={view.res} />}
+            {view?.type === 'choice' && <ChoiceResultCard res={view.res} label={view.label} />}
             {view?.type === 'gate' && <GateResultCard res={view.res} />}
             {showChoice && step.kind === 'choice' && <ChoicePanel id={step.id} onPick={doChoice} />}
             {showGate && step.kind === 'gate' && <GatePanel career={career} gate={step.gate} />}
@@ -263,9 +283,6 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
           )}
         </main>
 
-        <aside className="game__side">
-          <StatsPanel career={career} prev={compare} />
-        </aside>
       </div>
 
       {showStage && step.kind === 'stage' && <StageIntro career={career} stage={step.stage} onStart={doStage} />}
@@ -333,37 +350,7 @@ function fmtDiff(d: number, decimals: number) {
   return `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(decimals)}`;
 }
 
-/** スピン結果に出す「変化前 → 変化後」の表 */
-function ChangeTable({ rows }: { rows: ChangeRow[] }) {
-  const changed = rows.filter((r) => r.diff !== 0);
-  if (!changed.length) return <p className="muted small change-none">今回は能力の変化はありません。</p>;
-  return (
-    <table className="change-table">
-      <thead>
-        <tr>
-          <th>能力</th>
-          <th>変化前</th>
-          <th aria-hidden />
-          <th>変化後</th>
-          <th>増減</th>
-        </tr>
-      </thead>
-      <tbody>
-        {changed.map((r) => (
-          <tr key={r.key} className={`${r.diff > 0 ? 'is-up' : 'is-down'} ${r.key === 'ovr' ? 'is-ovr' : ''}`}>
-            <th>{r.label}</th>
-            <td>{r.before.toFixed(r.decimals)}</td>
-            <td className="change-table__arrow">→</td>
-            <td className="change-table__after">{r.after.toFixed(r.decimals)}</td>
-            <td className="change-table__diff">{fmtDiff(r.diff, r.decimals)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function SpinCard({ res, rows }: { res: SpinResult; rows: ChangeRow[] }) {
+function SpinCard({ res }: { res: SpinResult }) {
   return (
     <div className={`event-card event-card--${res.rarity}`}>
       <div className="event-card__top">
@@ -372,16 +359,15 @@ function SpinCard({ res, rows }: { res: SpinResult; rows: ChangeRow[] }) {
       </div>
       <h3 className="event-card__title">{res.title}</h3>
       <p className="event-card__text">{res.text}</p>
-      <ChangeTable rows={rows} />
       <p className="muted small change-note">
-        増減 ＝ 各リールの下の数字（スロット効果）＋ {res.age >= 22 ? 'シーズン中の成長・衰え' : '1年分の自然な成長'}
+        能力パネルの「＋数字」＝ リールの下の数字（スロット効果）＋ {res.age >= 22 ? 'シーズン中の成長・衰え' : '1年分の自然な成長'}
       </p>
       <InfoChips extras={res.extras} />
     </div>
   );
 }
 
-function ChoiceResultCard({ res, label, rows }: { res: ChoiceResult; label: string; rows: ChangeRow[] }) {
+function ChoiceResultCard({ res, label }: { res: ChoiceResult; label: string }) {
   return (
     <div className="event-card event-card--choice">
       <div className="event-card__top">
@@ -389,7 +375,6 @@ function ChoiceResultCard({ res, label, rows }: { res: ChoiceResult; label: stri
       </div>
       <h3 className="event-card__title">{label}</h3>
       <p className="event-card__text">{res.text}</p>
-      <ChangeTable rows={rows} />
       <InfoChips extras={res.extras} />
     </div>
   );
@@ -496,62 +481,112 @@ function AnimatedNumber({ value, decimals = 0 }: { value: number; decimals?: num
   return <>{shown.toFixed(decimals)}</>;
 }
 
-/** 能力表（常に表示） */
-function StatsPanel({ career, prev }: { career: Career; prev: Career | null }) {
+const GRADES: [number, string][] = [
+  [90, 'S'],
+  [80, 'A'],
+  [70, 'B'],
+  [60, 'C'],
+  [50, 'D'],
+  [40, 'E'],
+  [25, 'F'],
+  [0, 'G'],
+];
+function gradeFor(v: number): string {
+  return GRADES.find(([min]) => v >= min)![1];
+}
+
+/** 能力タイル（各能力に評価・数値・今回の＋数字） */
+function StatGrid({
+  career,
+  prev,
+  rolling,
+  tick,
+  title,
+}: {
+  career: Career;
+  prev: Career | null;
+  rolling: boolean;
+  tick: number;
+  title: string;
+}) {
   const rows = changeRows(prev ?? career, career);
+  const w = POSITION_WEIGHTS[career.profile.position];
+  const fav = (Object.keys(w) as (keyof typeof w)[]).reduce((a, b) => (w[b] > w[a] ? b : a));
+  const ovr = rows[0];
   const t = career.totals;
-  const renderRow = (r: ChangeRow, extraClass = '') => {
-    const pct = r.key === 'ovr' ? r.after : Math.min(100, r.after);
-    return (
-      <tr
-        key={r.key}
-        className={`${extraClass} ${r.diff > 0 ? 'is-up' : r.diff < 0 ? 'is-down' : ''}`}
-        style={{ ['--v' as string]: `${pct}%` }}
-      >
-        <th>{r.label}</th>
-        <td className="stat-table__val">
-          <AnimatedNumber value={r.after} decimals={r.decimals} />
-        </td>
-        <td className="stat-table__diff">{prev && r.diff !== 0 ? fmtDiff(r.diff, r.decimals) : ''}</td>
-      </tr>
-    );
-  };
   return (
-    <div className="stats">
-      <table className="stat-table">
-        <thead>
-          <tr>
-            <th>能力</th>
-            <th>数値</th>
-            <th>{prev ? '今回' : ''}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {renderRow(rows[0], 'is-ovr')}
-          {rows.slice(1, 9).map((r) => renderRow(r, r.key === 'potential' ? 'is-pot' : ''))}
-        </tbody>
-        <tbody className="stat-table__meta">
-          {rows.slice(9).map((r) => renderRow(r, 'is-meta'))}
-        </tbody>
-      </table>
-      <p className="muted small stat-table__note">能力は0〜100。総合力はポジションに合わせて計算されます。</p>
-      <div className="stats__totals">
-        <div>
-          <span>通算得点</span>
-          <strong>{t.points.toLocaleString('ja-JP')}</strong>
-        </div>
-        <div>
-          <span>試合数</span>
-          <strong>{t.games.toLocaleString('ja-JP')}</strong>
-        </div>
-        {career.league !== 'amateur' && (
-          <div>
-            <span>年俸総額</span>
-            <strong>{career.salary.toLocaleString('ja-JP')}万ドル</strong>
-          </div>
-        )}
+    <section className="sgrid">
+      <p className="sgrid__title">{title}</p>
+      <div className="sgrid__tiles">
+        {rows.slice(1, 9).map((r, i) => {
+          const g = gradeFor(r.after);
+          const key = r.key as StatKey;
+          return (
+            <div key={r.key} className={`stile stile--${g} ${key === 'potential' ? 'stile--pot' : ''}`}>
+              <div className="stile__top">
+                <span className="stile__name">
+                  {STAT_SHORT[key]}
+                  {key === fav && <em>得意</em>}
+                </span>
+                <span className="stile__val">
+                  <i>{g}</i>
+                  <AnimatedNumber value={r.after} />
+                </span>
+              </div>
+              <div className="stile__box">
+                {rolling ? (
+                  <span className="stile__roll">?</span>
+                ) : prev ? (
+                  <span
+                    key={tick}
+                    className={`stile__diff ${r.diff > 0 ? 'is-up' : r.diff < 0 ? 'is-down' : 'is-zero'}`}
+                    style={{ animationDelay: `${i * 70}ms` }}
+                  >
+                    {r.diff > 0 ? '+' : r.diff < 0 ? '−' : '+'}
+                    {Math.abs(r.diff)}
+                  </span>
+                ) : (
+                  <span className="stile__roll stile__roll--idle">?</span>
+                )}
+              </div>
+              <div className="stile__bar">
+                <span style={{ width: `${r.after}%` }} />
+              </div>
+            </div>
+          );
+        })}
       </div>
-    </div>
+      <div className="sgrid__meta">
+        {rows.slice(9).map((r) => (
+          <span key={r.key}>
+            {r.label} <b>{r.after}</b>
+            {prev && r.diff !== 0 && !rolling && <em className={r.diff > 0 ? 'is-up' : 'is-down'}>{fmtDiff(r.diff, 0)}</em>}
+          </span>
+        ))}
+      </div>
+      <div className="sgrid__foot">
+        <div className="sgrid__ovr">
+          <span>総合力</span>
+          <strong>
+            <AnimatedNumber value={ovr.after} decimals={1} />
+          </strong>
+          {prev && ovr.diff !== 0 && !rolling && <em className={ovr.diff > 0 ? 'is-up' : 'is-down'}>{fmtDiff(ovr.diff, 1)}</em>}
+        </div>
+        <div className="sgrid__totals">
+          <span>
+            通算得点 <b>{t.points.toLocaleString('ja-JP')}</b>
+          </span>
+          <span>
+            試合数 <b>{t.games.toLocaleString('ja-JP')}</b>
+          </span>
+          {career.league !== 'amateur' && (
+            <span>
+              年俸総額 <b>{career.salary.toLocaleString('ja-JP')}万ドル</b>
+            </span>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 

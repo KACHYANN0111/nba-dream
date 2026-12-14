@@ -154,6 +154,8 @@ export interface Career {
   initialPotential: number;
   growthType: GrowthType; // 成長タイプ（最初の成長期で判明）
   spurts: number[]; // 成長期が来た年齢
+  rush: number; // 成長期ラッシュの連続回数（0 = ラッシュ中ではない）
+  rushNext: boolean; // 次の年もラッシュが継続するか
   height: number; // 現在の身長（cm）。成長が終わると profile.height（成長後の身長）になる
   tournament: number; // 大会実績 0-100
   scout: number; // スカウト評価 0-100
@@ -199,7 +201,7 @@ export interface SpinResult {
   age: number;
   theme: string;
   /** この年に成長期が来たか（first = 初めての成長期でタイプ判明） */
-  spurt?: { first: boolean; type: GrowthType; gains: number };
+  spurt?: { first: boolean; type: GrowthType; gains: number; rush: number; continues: boolean };
   heightGain?: number; // この1年で伸びた身長（cm）
 }
 

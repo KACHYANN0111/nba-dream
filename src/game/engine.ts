@@ -7,6 +7,8 @@ import {
   GROWTH_TYPES,
   SPURT_CHANCE,
   SPURT_MULT,
+  RUSH_CONTINUE,
+  RUSH_MAX_AGE,
   NON_SPURT_MULT,
   CARRY_OVER,
   COMBO_MULT,
@@ -124,6 +126,8 @@ export function createCareer(profile: Profile, rng: Rng): Career {
     initialPotential: potential,
     growthType: rollGrowthType(rng),
     spurts: [],
+    rush: 0,
+    rushNext: false,
     height: Math.round(profile.height * 0.75 * 10) / 10,
     tournament: 5,
     scout: 0,
@@ -576,15 +580,22 @@ export function spin(c: Career, rng: Rng, forcedReels?: IconId[]): SpinResult {
     const years = step.seasons ?? 1;
     for (let i = 0; i < years; i++) {
       const age = c.age - (years - 1 - i);
-      const isSpurt = rollSpurt(c, age, rng);
+      // ラッシュ継続中なら確定で成長期、そうでなければ通常の抽選
+      const isSpurt = (c.rushNext && age <= RUSH_MAX_AGE) || rollSpurt(c, age, rng);
       heightGain += growHeight(c, age, isSpurt);
       if (isSpurt) {
         const before = PLAY_STATS.reduce((a, k) => a + c.stats[k], 0);
         naturalGrowth(c, rng, deltas, true);
         const gains = Math.round(PLAY_STATS.reduce((a, k) => a + c.stats[k], 0) - before);
-        spurt = { first: c.spurts.length === 0, type: c.growthType, gains };
+        c.rush = c.rushNext ? c.rush + 1 : 1;
+        c.rushNext = age < RUSH_MAX_AGE && rng() < RUSH_CONTINUE;
+        spurt = { first: c.spurts.length === 0, type: c.growthType, gains, rush: c.rush, continues: c.rushNext };
         c.spurts.push(age);
-      } else naturalGrowth(c, rng, deltas);
+      } else {
+        c.rush = 0;
+        c.rushNext = false;
+        naturalGrowth(c, rng, deltas);
+      }
     }
     applyIcons(c, counts, rng, deltas, extras, effectLog);
     amateurSeason(c, rng, years);

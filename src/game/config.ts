@@ -153,9 +153,13 @@ export const GROWTH_TYPES = {
 /** 成長期の範囲内で毎年成長期が来る確率（範囲の最終年までに来なければ必ず来る） */
 export const SPURT_CHANCE = 0.45;
 /** 成長期の年の自然成長倍率 */
-export const SPURT_MULT = 2.0;
+export const SPURT_MULT = 1.5;
+/** 成長期ラッシュ：成長期に入ったあと、次の年も続く確率 */
+export const RUSH_CONTINUE = 0.5;
+/** ラッシュが続くのは何歳まで */
+export const RUSH_MAX_AGE = 21;
 /** 成長期以外の年（21歳まで）の自然成長倍率 */
-export const NON_SPURT_MULT = 0.8;
+export const NON_SPURT_MULT = 0.66;
 
 /** 新ステージ開始時の実績の持ち越し率（直近の活躍を重視） */
 export const CARRY_OVER = { tournament: 0.6, scout: 0.7, practice: 0.75 };

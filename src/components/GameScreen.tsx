@@ -15,7 +15,7 @@ import {
   STAT_ORDER,
   fmtPct,
 } from '../game/labels';
-import { POSITION_WEIGHTS } from '../game/config';
+import { POSITION_WEIGHTS, RUSH_CONTINUE, SPURT_MULT } from '../game/config';
 import { defaultRng } from '../game/rng';
 import { gateBreakdown, gradeOf, overall } from '../game/selection';
 import type { Settings } from '../game/storage';
@@ -54,11 +54,14 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
   const [reels, setReels] = useState<IconId[]>(['BALL', 'TROPHY', 'CROWN']);
   const [spinKey, setSpinKey] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [spurtPop, setSpurtPop] = useState<{ n: number; first: boolean; type: GrowthType }>({
+  const [spurtPop, setSpurtPop] = useState<{ n: number; first: boolean; type: GrowthType; rush: number; continues: boolean }>({
     n: 0,
     first: false,
     type: 'normal',
+    rush: 0,
+    continues: false,
   });
+  const [judge, setJudge] = useState(false);
   const [fx, setFx] = useState<{ rarity: Rarity; n: number }>({ rarity: 'normal', n: 0 });
   const [draft, setDraft] = useState(false);
   const [showLog, setShowLog] = useState(false);
@@ -126,8 +129,25 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
     setView(p.view);
     if (p.view.type === 'spin' && p.view.res.spurt) {
       const sp = p.view.res.spurt;
-      setSpurtPop((n) => ({ n: n.n + 1, first: sp.first, type: sp.type }));
-      sfx.result('rare');
+      // 数字が全部止まってから演出（止まる間隔 × 9）
+      const wait = (fast ? 75 : 120) * 9 + 150;
+      window.setTimeout(() => {
+        setJudge(false);
+        setSpurtPop((n) => ({ n: n.n + 1, first: sp.first, type: sp.type, rush: sp.rush, continues: sp.continues }));
+        sfx.result(sp.rush >= 2 ? 'superRare' : 'rare');
+        // 継続判定
+        window.setTimeout(() => sfx.drumroll(0.7), 900);
+        window.setTimeout(() => {
+          setJudge(true);
+          if (sp.continues) {
+            sfx.result('legend');
+            document.body.classList.remove('shake-big');
+            void document.body.offsetWidth;
+            document.body.classList.add('shake-big');
+            window.setTimeout(() => document.body.classList.remove('shake-big'), 900);
+          } else sfx.fail();
+        }, 1700);
+      }, wait);
     }
     const r = p.view.type === 'spin' ? p.view.res.rarity : p.view.type === 'gate' ? p.view.res.rarity : 'normal';
     if (p.view.type === 'gate' && !p.view.res.passed) {
@@ -199,12 +219,34 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
   };
 
   return (
-    <div className="screen game">
+    <div className={`screen game ${career.rushNext || (view?.type === 'spin' && view.res.spurt) ? 'is-rush' : ''}`}>
+      {(career.rushNext || (view?.type === 'spin' && !!view.res.spurt)) && (
+        <div className="rush-frame" aria-hidden />
+      )}
       <RarityEffect rarity={fx.rarity} trigger={fx.n} />
       {spurtPop.n > 0 && (
-        <div className="spurt-pop" key={spurtPop.n}>
-          <span className="spurt-pop__main">成長期！</span>
+        <div className={`spurt-pop ${judge && spurtPop.continues ? 'is-go' : ''}`} key={spurtPop.n}>
+          <span className="spurt-pop__flash" />
+          {judge && spurtPop.continues && (
+            <span className="rush-burst" aria-hidden>
+              {Array.from({ length: 28 }, (_, i) => (
+                <i key={i} style={{ ['--a' as string]: `${(i * 360) / 28}deg`, ['--d' as string]: `${120 + (i % 4) * 45}px`, ['--h' as string]: `${(i * 47) % 360}` }} />
+              ))}
+            </span>
+          )}
+          <span className={`spurt-pop__main ${spurtPop.rush >= 2 ? 'rainbow' : ''}`}>
+            {spurtPop.rush >= 2 ? `ラッシュ${spurtPop.rush}連目！` : '成長期ラッシュ突入！'}
+          </span>
           {spurtPop.first && <span className="spurt-pop__sub">{GROWTH_TYPE_LABELS[spurtPop.type].name}と判明</span>}
+          <span className="spurt-pop__judge">
+            {!judge ? (
+              <span className="spurt-pop__wait">継続判定…</span>
+            ) : spurtPop.continues ? (
+              <span className="rainbow spurt-pop__go">継続</span>
+            ) : (
+              <span className="spurt-pop__end">ラッシュ終了</span>
+            )}
+          </span>
         </div>
       )}
       {draft && career.draft && (
@@ -228,6 +270,7 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
           <span>
             {career.age}歳 ・ {POSITION_LABELS[career.profile.position]} ・ #{career.profile.number}
           </span>
+          {career.rushNext && <span className="rush-chip rainbow-bg">RUSH継続中</span>}
           <span className={`growth-chip ${career.spurts.length ? `growth-chip--${career.growthType}` : ''}`}>
             {career.spurts.length ? GROWTH_TYPE_LABELS[career.growthType].name : '成長タイプ ？'}
           </span>
@@ -402,10 +445,17 @@ function SpinCard({ res }: { res: SpinResult }) {
       </div>
       {res.spurt && (
         <div className="spurt-banner">
-          <strong>成長期到来！</strong>
+          <strong>{res.spurt.rush >= 2 ? `成長期ラッシュ ${res.spurt.rush}連目！` : '成長期ラッシュ突入！'}</strong>
+          <span className="spurt-banner__judge">
+            継続判定：
+            <span className="late-reveal">
+              {res.spurt.continues ? <b className="rainbow">継続</b> : <b className="spurt-banner__end">終了</b>}
+            </span>
+            <small>（{Math.round(RUSH_CONTINUE * 100)}%で次の年も成長期）</small>
+          </span>
           <span>
             {res.spurt.first ? `${GROWTH_TYPE_LABELS[res.spurt.type].name}と判明。` : ''}
-            この1年の自然な成長が2倍（能力合計 +{res.spurt.gains}{res.heightGain ? `・身長 +${res.heightGain.toFixed(1)}cm` : ''}）
+            この1年の自然な成長が{SPURT_MULT}倍（能力合計 +{res.spurt.gains}{res.heightGain ? `・身長 +${res.heightGain.toFixed(1)}cm` : ''}）
           </span>
         </div>
       )}
@@ -678,7 +728,12 @@ function StatGrid({
     >
       <p className="sgrid__title">
         {title}
-        {spurt && settled && <span className="sgrid__spurt">成長期</span>}
+        {spurt && settled && (
+          <span className={`sgrid__spurt ${career.rush >= 2 ? 'rainbow-bg' : ''}`}>
+            {career.rush >= 2 ? `ラッシュ${career.rush}連` : '成長期'}
+          </span>
+        )}
+        {!spurt && career.rushNext && <span className="sgrid__spurt rainbow-bg">ラッシュ継続中</span>}
       </p>
       <HeightRow career={career} prev={prev} rolling={rolling || stopped < 8} tick={tick} />
       <div className="sgrid__tiles">

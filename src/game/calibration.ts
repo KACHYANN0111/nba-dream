@@ -3,10 +3,10 @@
 import type { GateId } from './types';
 
 export const CALIBRATION: Record<GateId | 'overseasSplit', { center: number; scale: number; bias: number }> = {
-  g1: { center: 50.417, scale: 5.559, bias: 0.0149 },
-  g2: { center: 62.259, scale: 5.826, bias: -2.359 },
-  elite: { center: 68.288, scale: 6.22, bias: -2.6942 },
-  g3: { center: 75.259, scale: 5.152, bias: -1.5045 },
-  g4: { center: 69.736, scale: 3.462, bias: -3.1516 },
-  overseasSplit: { center: 69.952, scale: 3.674, bias: -1.3949 },
+  g1: { center: 49.109, scale: 5.586, bias: 0.0198 },
+  g2: { center: 60.391, scale: 6.033, bias: -2.3662 },
+  elite: { center: 65.709, scale: 6.475, bias: -2.6966 },
+  g3: { center: 73.322, scale: 5.516, bias: -1.5112 },
+  g4: { center: 68.283, scale: 3.903, bias: -3.2193 },
+  overseasSplit: { center: 68.268, scale: 4.05, bias: -1.3726 },
 };

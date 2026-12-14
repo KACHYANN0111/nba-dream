@@ -14,6 +14,8 @@ interface Props {
   /** 各リールの効果（数字で表示） */
   effects?: ReelEffect[][];
   onDone?: () => void;
+  /** true のとき効果音を鳴らさない（能力タイル側で鳴らす） */
+  silent?: boolean;
 }
 
 function fmtEffect(e: ReelEffect): string {
@@ -22,7 +24,7 @@ function fmtEffect(e: ReelEffect): string {
   return `${e.value >= 0 ? '+' : '−'}${num}${e.unit ?? ''}`;
 }
 
-export function SlotMachine({ reels, spinKey, stopTimes, variant = 'normal', highlight, effects, onDone }: Props) {
+export function SlotMachine({ reels, spinKey, stopTimes, variant = 'normal', highlight, effects, onDone, silent }: Props) {
   const [spinning, setSpinning] = useState([false, false, false]);
   const [tension, setTension] = useState(false);
   const doneRef = useRef(onDone);
@@ -42,12 +44,12 @@ export function SlotMachine({ reels, spinKey, stopTimes, variant = 'normal', hig
     setSpinning([true, true, true]);
     setTension(false);
     const timers: number[] = [];
-    const tick = window.setInterval(() => sfx.tick(), 70);
+    const tick = window.setInterval(() => !silent && sfx.tick(), 70);
     stopTimes.forEach((t, i) => {
       timers.push(
         window.setTimeout(() => {
           setSpinning((s) => s.map((v, j) => (j === i ? false : v)));
-          sfx.reelStop(i);
+          if (!silent) sfx.reelStop(i);
           if (i === 1 && reels[0] === reels[1] && variant !== 'normal') setTension(true);
           if (i === stopTimes.length - 1) {
             window.clearInterval(tick);

@@ -62,6 +62,22 @@ function rollGrowthType(rng: Rng): GrowthType {
   return 'late';
 }
 
+/** 1年分の身長の伸び（成長期は大きく伸び、21歳で成長後の身長に届く） */
+function growHeight(c: Career, age: number, spurt: boolean): number {
+  const target = c.profile.height;
+  const remaining = target - c.height;
+  if (remaining <= 0) return 0;
+  const t = GROWTH_TYPES[c.growthType];
+  let gain: number;
+  if (age >= 21) gain = remaining;
+  else if (spurt) gain = Math.min(remaining, Math.max(7, remaining * 0.42));
+  else if (age > t.to) gain = remaining * 0.4;
+  else gain = remaining * (c.growthType === 'early' ? 0.17 : c.growthType === 'late' ? 0.1 : 0.13);
+  const before = c.height;
+  c.height = Math.round(Math.min(target, c.height + gain) * 10) / 10;
+  return c.height - before;
+}
+
 /** その年に成長期が来るか */
 function rollSpurt(c: Career, age: number, rng: Rng): boolean {
   const t = GROWTH_TYPES[c.growthType];
@@ -108,6 +124,7 @@ export function createCareer(profile: Profile, rng: Rng): Career {
     initialPotential: potential,
     growthType: rollGrowthType(rng),
     spurts: [],
+    height: Math.round(profile.height * 0.75 * 10) / 10,
     tournament: 5,
     scout: 0,
     practice: 5,
@@ -547,6 +564,7 @@ export function spin(c: Career, rng: Rng, forcedReels?: IconId[]): SpinResult {
   let text: string;
   const effectLog: EffectLog = {};
   let spurt: SpinResult['spurt'];
+  let heightGain = 0;
 
   if (c.stage === 'pro' && step.phase) {
     const r = proPhase(c, rng, step, counts, deltas, extras, effectLog);
@@ -559,6 +577,7 @@ export function spin(c: Career, rng: Rng, forcedReels?: IconId[]): SpinResult {
     for (let i = 0; i < years; i++) {
       const age = c.age - (years - 1 - i);
       const isSpurt = rollSpurt(c, age, rng);
+      heightGain += growHeight(c, age, isSpurt);
       if (isSpurt) {
         const before = PLAY_STATS.reduce((a, k) => a + c.stats[k], 0);
         naturalGrowth(c, rng, deltas, true);
@@ -582,7 +601,7 @@ export function spin(c: Career, rng: Rng, forcedReels?: IconId[]): SpinResult {
   pushLog(c, `${title}：${text}`, rarity);
   advance(c, rng);
   const reelEffects = splitByReel(reels, effectLog);
-  return { reels, reelEffects, icon, kind, rarity, title, text, deltas, extras, age: step.age, theme: step.theme, spurt };
+  return { reels, reelEffects, icon, kind, rarity, title, text, deltas, extras, age: step.age, theme: step.theme, spurt, heightGain: Math.round(heightGain * 10) / 10 };
 }
 
 const RARITY_ORDER: Rarity[] = ['normal', 'rare', 'superRare', 'legend', 'mythic'];

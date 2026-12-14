@@ -70,7 +70,7 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
 
   const step = currentStep(career);
   const fast = settings.fast;
-  const stopTimes = slotVariant === 'normal' ? (fast ? [260, 380, 520] : [520, 780, 1050]) : fast ? [500, 900, 1500] : [900, 1600, 2900];
+  const stopTimes = slotVariant === 'normal' ? (fast ? [150, 220, 300] : [350, 500, 650]) : fast ? [500, 900, 1500] : [900, 1600, 2900];
 
   useEffect(() => {
     if (view && window.innerWidth < 900) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -268,6 +268,7 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
             highlight={!busy && view?.type === 'spin' && view.res.kind === 'triple'}
             effects={reelEffects}
             onDone={onSlotDone}
+            silent={slotVariant === 'normal'}
           />
           </div>
 
@@ -276,6 +277,7 @@ export function GameScreen({ initial, settings, onToggleMute, onQuit, onFinish }
             prev={prev}
             rolling={busy && slotVariant === 'normal'}
             tick={spinKey}
+            fast={fast}
             spurt={!busy && view?.type === 'spin' && !!view.res.spurt}
             onTap={!busy && step?.kind === 'spin' && !career.finished ? doSpin : undefined}
             title={
@@ -403,7 +405,7 @@ function SpinCard({ res }: { res: SpinResult }) {
           <strong>成長期到来！</strong>
           <span>
             {res.spurt.first ? `${GROWTH_TYPE_LABELS[res.spurt.type].name}と判明。` : ''}
-            この1年の自然な成長が2倍（合計 +{res.spurt.gains}）
+            この1年の自然な成長が2倍（能力合計 +{res.spurt.gains}{res.heightGain ? `・身長 +${res.heightGain.toFixed(1)}cm` : ''}）
           </span>
         </div>
       )}
@@ -562,14 +564,52 @@ function gradeFor(v: number): string {
   return GRADES.find(([min]) => v >= min)![1];
 }
 
+/** 身長（現在 → 成長後） */
+function HeightRow({ career, prev, rolling, tick }: { career: Career; prev: Career | null; rolling: boolean; tick: number }) {
+  const h = career.height ?? career.profile.height;
+  const diff = prev ? Math.round((h - (prev.height ?? h)) * 10) / 10 : 0;
+  const target = career.profile.height;
+  const done = h >= target;
+  return (
+    <div className="hrow">
+      <span className="hrow__label">身長</span>
+      <span className="hrow__val">
+        <AnimatedNumber value={h} decimals={1} />
+        <small>cm</small>
+      </span>
+      <span className="hrow__box">
+        {rolling && prev ? (
+          <RollingNumber unit="cm" />
+        ) : prev && diff > 0 ? (
+          <span key={tick} className="stile__diff is-up hrow__diff">
+            +{diff.toFixed(1)}
+            <small>cm</small>
+          </span>
+        ) : (
+          <span className="hrow__none">{done ? '成長完了' : '―'}</span>
+        )}
+      </span>
+      <div className="hrow__bar">
+        <span style={{ width: `${Math.min(100, ((h - 120) / (target - 120)) * 100)}%` }} />
+        <em>成長後 {target}cm</em>
+      </div>
+    </div>
+  );
+}
+
 /** 回転中のタイル：数字がパラパラ変わる */
-function RollingNumber() {
+function RollingNumber({ unit }: { unit?: string }) {
   const [n, setN] = useState(() => Math.floor(Math.random() * 10));
   useEffect(() => {
     const id = window.setInterval(() => setN(Math.floor(Math.random() * 12)), 55);
     return () => window.clearInterval(id);
   }, []);
-  return <span className="stile__roll">+{n}</span>;
+  return (
+    <span className="stile__roll">
+      +{n}
+      {unit && <small>{unit}</small>}
+    </span>
+  );
 }
 
 /** 能力タイル（各能力に評価・数値・今回の＋数字） */
@@ -581,6 +621,7 @@ function StatGrid({
   title,
   spurt,
   onTap,
+  fast,
 }: {
   career: Career;
   prev: Career | null;
@@ -589,6 +630,7 @@ function StatGrid({
   title: string;
   spurt: boolean;
   onTap?: () => void;
+  fast: boolean;
 }) {
   // 止まったあと、左上から順番に数字を止める
   const [stopped, setStopped] = useState(99);
@@ -597,21 +639,31 @@ function StatGrid({
     if (rolling) {
       wasRolling.current = true;
       setStopped(-1);
-      return;
+      // 数字が回っている間の音
+      const tick = window.setInterval(() => sfx.tick(), 65);
+      return () => window.clearInterval(tick);
     }
     if (!wasRolling.current) return;
     wasRolling.current = false;
+    // 数字が1つ止まるたびに「カチッ」と鳴らす（最後に身長）
     let i = 0;
     setStopped(0);
     sfx.reelStop(0);
+    const tick = window.setInterval(() => sfx.tick(), 65);
     const id = window.setInterval(() => {
       i++;
       setStopped(i);
-      if (i < 8) sfx.reelStop(i % 4);
-      if (i >= 8) window.clearInterval(id);
-    }, 110);
-    return () => window.clearInterval(id);
-  }, [rolling]);
+      if (i <= 8) sfx.reelStop(i === 8 ? 0 : i % 4);
+      if (i >= 8) {
+        window.clearInterval(id);
+        window.clearInterval(tick);
+      }
+    }, fast ? 75 : 120);
+    return () => {
+      window.clearInterval(id);
+      window.clearInterval(tick);
+    };
+  }, [rolling, fast]);
   const settled = stopped >= 8;
   const rows = changeRows(prev ?? career, career);
   const w = POSITION_WEIGHTS[career.profile.position];
@@ -628,6 +680,7 @@ function StatGrid({
         {title}
         {spurt && settled && <span className="sgrid__spurt">成長期</span>}
       </p>
+      <HeightRow career={career} prev={prev} rolling={rolling || stopped < 8} tick={tick} />
       <div className="sgrid__tiles">
         {rows.slice(1, 9).map((r, i) => {
           const g = gradeFor(r.after);
